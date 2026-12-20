@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kişisel Medya Arşivim</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: rgba(255, 255, 255, 0.06);
+      --border: rgba(255, 255, 255, 0.14);
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #6366f1;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #172038, var(--bg));
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container { max-width: 860px; margin: 0 auto; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0 0 8px; font-size: 1.5rem; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    input, select, button {
+      background: rgba(15, 23, 42, 0.85);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+    }
+    input, select { flex: 1; min-width: 150px; }
+    button {
+      background: var(--accent);
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button.secondary { background: rgba(255, 255, 255, 0.12); }
+    button.danger { background: var(--danger); }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .tab.active { background: var(--accent); }
+    .item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-top: 10px;
+      background: rgba(255, 255, 255, 0.03);
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      background: rgba(99, 102, 241, 0.25);
+      margin-right: 6px;
+    }
+    .hidden { display: none; }
+    .error { color: #fca5a5; margin-top: 8px; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>Kişisel Medya Arşivim</h1>
+      <div class="muted" id="userInfo">Dizi, çizgi dizi ve film arşivi</div>
+      <div id="authSection">
+        <div class="row">
+          <input id="emailInput" type="email" placeholder="E-posta" />
+          <input id="passwordInput" type="password" placeholder="Şifre (en az 4 karakter)" />
+          <button onclick="login()">Giriş Yap</button>
+          <button class="secondary" onclick="register()">Kayıt Ol</button>
+        </div>
+        <div class="error" id="authError"></div>
+      </div>
+      <div id="userBar" class="row hidden">
+        <button class="secondary" onclick="logout()">Çıkış Yap</button>
+      </div>
+    </div>
+
+    <div id="appSection" class="hidden">
+      <div class="card">
+        <div class="row">
+          <input id="titleInput" type="text" placeholder="Başlık (ör. Dark, Avatar)" />
+          <select id="categoryInput">
+            <option value="Dizi">Dizi</option>
+            <option value="Çizgi Dizi">Çizgi Dizi</option>
+            <option value="Film">Film</option>
+          </select>
+          <select id="statusInput">
+            <option value="İzlenecek">İzlenecek</option>
+            <option value="İzleniyor">İzleniyor</option>
+            <option value="Tamamlandı">Tamamlandı</option>
+          </select>
+          <input id="noteInput" type="text" placeholder="Not (sezon, bölüm vb.)" />
+          <button onclick="addItem()">Ekle</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <input id="searchInput" type="text" placeholder="Ara..." oninput="renderItems()" />
+          <select id="statusFilter" onchange="renderItems()">
+            <option value="Tümü">Tüm Durumlar</option>
+            <option value="İzlenecek">İzlenecek</option>
+            <option value="İzleniyor">İzleniyor</option>
+            <option value="Tamamlandı">Tamamlandı</option>
+          </select>
+          <select id="sortSelect" onchange="renderItems()">
+            <option value="newest">Yeni Eklenen</option>
+            <option value="title">A-Z</option>
+          </select>
+        </div>
+        <div class="tabs">
+          <button class="tab active" data-cat="Tümü" onclick="setCategory('Tümü', this)">Tümü</button>
+          <button class="tab secondary" data-cat="Dizi" onclick="setCategory('Dizi', this)">Diziler</button>
+          <button class="tab secondary" data-cat="Çizgi Dizi" onclick="setCategory('Çizgi Dizi', this)">Çizgi Diziler</button>
+          <button class="tab secondary" data-cat="Film" onclick="setCategory('Film', this)">Filmler</button>
+        </div>
+        <div id="itemsList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let token = localStorage.getItem('arsiv_token') || '';
+    let userEmail = localStorage.getItem('arsiv_email') || '';
+    let items = [];
+    let activeCategory = 'Tümü';
+
+    function updateAuthUI() {
+      const loggedIn = Boolean(token);
+      document.getElementById('authSection').classList.toggle('hidden', loggedIn);
+      document.getElementById('userBar').classList.toggle('hidden', !loggedIn);
+      document.getElementById('appSection').classList.toggle('hidden', !loggedIn);
+      document.getElementById('userInfo').textContent = loggedIn
+        ? `Giriş yapılan hesap: ${userEmail}`
+        : 'Dizi, çizgi dizi ve film arşivi';
+      if (loggedIn) loadItems();
+    }
+
+    async function authRequest(url) {
+      const email = document.getElementById('emailInput').value;
+      const password = document.getElementById('passwordInput').value;
+      const errEl = document.getElementById('authError');
+      errEl.textContent = '';
+
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        errEl.textContent = data.error || 'İşlem başarısız.';
+        return;
+      }
+      token = data.token;
+      userEmail = data.email;
+      localStorage.setItem('arsiv_token', token);
+      localStorage.setItem('arsiv_email', userEmail);
+      updateAuthUI();
+    }
+
+    function login() { authRequest('/api/login'); }
+    function register() { authRequest('/api/register'); }
+
+    function logout() {
+      token = '';
+      userEmail = '';
+      items = [];
+      localStorage.removeItem('arsiv_token');
+      localStorage.removeItem('arsiv_email');
+      updateAuthUI();
+    }
+
+    async function loadItems() {
+      const res = await fetch('/api/items', {
+        headers: { Authorization: token }
+      });
+      if (res.status === 401) return logout();
+      items = await res.json();
+      renderItems();
+    }
+
+    async function addItem() {
+      const title = document.getElementById('titleInput').value.trim();
+      const category = document.getElementById('categoryInput').value;
+      const status = document.getElementById('statusInput').value;
+      const note = document.getElementById('noteInput').value.trim();
+      if (!title) return;
+
+      const res = await fetch('/api/items', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: token },
+        body: JSON.stringify({ title, category, status, note })
+      });
+      if (res.ok) {
+        document.getElementById('titleInput').value = '';
+        document.getElementById('noteInput').value = '';
+        await loadItems();
+      }
+    }
+
+    async function updateStatus(id, status) {
+      await fetch(`/api/items/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: token },
+        body: JSON.stringify({ status })
+      });
+      await loadItems();
+    }
+
+    async function deleteItem(id) {
+      await fetch(`/api/items/${id}`, {
+        method: 'DELETE',
+        headers: { Authorization: token }
+      });
+      await loadItems();
+    }
+
+    function setCategory(cat, btn) {
+      activeCategory = cat;
+      document.querySelectorAll('.tab').forEach(b => {
+        b.classList.toggle('active', b === btn);
+        b.classList.toggle('secondary', b !== btn);
+      });
+      renderItems();
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    function renderItems() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const statusFilter = document.getElementById('statusFilter').value;
+      const sortBy = document.getElementById('sortSelect').value;
+
+      let list = items.filter(it => {
+        if (activeCategory !== 'Tümü' && it.category !== activeCategory) return false;
+        if (statusFilter !== 'Tümü' && it.status !== statusFilter) return false;
+        if (q && !it.title.toLowerCase().includes(q) && !(it.note || '').toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      if (sortBy === 'title') {
+        list.sort((a, b) => a.title.localeCompare(b.title, 'tr'));
+      }
+
+      const container = document.getElementById('itemsList');
+      if (!list.length) {
+        container.innerHTML = '<p class="muted">Gösterilecek kayıt yok.</p>';
+        return;
+      }
+
+      container.innerHTML = list.map(it => `
+        <div class="item">
+          <div>
+            <div><span class="badge">${escapeHtml(it.category)}</span><strong>${escapeHtml(it.title)}</strong></div>
+            <div class="muted">${escapeHtml(it.note || 'Not yok')}</div>
+          </div>
+          <div class="row" style="margin:0">
+            <select onchange="updateStatus(${it.id}, this.value)">
+              <option value="İzlenecek" ${it.status === 'İzlenecek' ? 'selected' : ''}>İzlenecek</option>
+              <option value="İzleniyor" ${it.status === 'İzleniyor' ? 'selected' : ''}>İzleniyor</option>
+              <option value="Tamamlandı" ${it.status === 'Tamamlandı' ? 'selected' : ''}>Tamamlandı</option>
+            </select>
+            <button class="danger" onclick="deleteItem(${it.id})">Sil</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    updateAuthUI();
+  </script>
+</body>
+</html>
